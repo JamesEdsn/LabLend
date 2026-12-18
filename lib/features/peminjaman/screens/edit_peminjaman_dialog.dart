@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../validation/peminjaman_validation.dart';
 import '../models/peminjaman_model.dart';
 
 const Color _primary = Color(0xFF356AE6);
@@ -9,42 +8,10 @@ const Color _muted = Color(0xFF718096);
 const Color _border = Color(0xFFE2E8F0);
 const Color _background = Color(0xFFF8FAFC);
 
-class EditPeminjamanDialog extends StatefulWidget {
+class EditPeminjamanDialog extends StatelessWidget {
   final Peminjaman record;
 
   const EditPeminjamanDialog({super.key, required this.record});
-
-  @override
-  State<EditPeminjamanDialog> createState() => _EditPeminjamanDialogState();
-}
-
-class _EditPeminjamanDialogState extends State<EditPeminjamanDialog> {
-  final _formKey = GlobalKey<FormState>();
-
-  late final TextEditingController _alatController;
-  late final TextEditingController _jumlahController;
-  late final TextEditingController _tanggalController;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _alatController = TextEditingController(text: widget.record.alat);
-    _jumlahController = TextEditingController(
-      text: widget.record.jumlah.toString(),
-    );
-    _tanggalController = TextEditingController(
-      text: widget.record.tanggalKembali,
-    );
-  }
-
-  @override
-  void dispose() {
-    _alatController.dispose();
-    _jumlahController.dispose();
-    _tanggalController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,12 +34,16 @@ class _EditPeminjamanDialogState extends State<EditPeminjamanDialog> {
               color: const Color(0xFFEFF4FF),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: const Icon(Icons.edit_outlined, color: _primary, size: 22),
+            child: const Icon(
+              Icons.info_outline_rounded,
+              color: _primary,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 13),
           const Expanded(
             child: Text(
-              'Edit Peminjaman',
+              'Detail Peminjaman',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
@@ -86,170 +57,100 @@ class _EditPeminjamanDialogState extends State<EditPeminjamanDialog> {
       contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Perbarui informasi peminjaman alat di bawah ini.',
-                  style: TextStyle(fontSize: 13, height: 1.5, color: _muted),
-                ),
-                const SizedBox(height: 22),
-
-                _buildFieldLabel('Nama Alat'),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _alatController,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: _navy,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: _buildInputDecoration(
-                    hint: 'Masukkan nama alat',
-                    icon: Icons.inventory_2_outlined,
-                  ),
-                  validator: validateNamaAlat,
-                ),
-
-                const SizedBox(height: 18),
-
-                _buildFieldLabel('Jumlah'),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _jumlahController,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: _navy,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: _buildInputDecoration(
-                    hint: 'Masukkan jumlah alat',
-                    icon: Icons.numbers_rounded,
-                  ),
-                  validator: validateJumlah,
-                ),
-
-                const SizedBox(height: 18),
-
-                _buildFieldLabel('Tanggal Kembali'),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _tanggalController,
-                  keyboardType: TextInputType.datetime,
-                  textInputAction: TextInputAction.done,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: _navy,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: _buildInputDecoration(
-                    hint: 'YYYY-MM-DD',
-                    icon: Icons.calendar_month_outlined,
-                  ),
-                  validator: validateTanggalKembali,
-                ),
-              ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Berikut adalah informasi peminjaman Anda.',
+              style: TextStyle(fontSize: 13, height: 1.5, color: _muted),
             ),
-          ),
+            const SizedBox(height: 22),
+            _buildDetail(
+              label: 'Nama Alat',
+              value: record.alat,
+              icon: Icons.inventory_2_outlined,
+            ),
+            const SizedBox(height: 18),
+            _buildDetail(
+              label: 'Jumlah',
+              value: record.jumlah.toString(),
+              icon: Icons.numbers_rounded,
+            ),
+            const SizedBox(height: 18),
+            _buildDetail(
+              label: 'Tanggal Kembali',
+              value: record.tanggalKembali,
+              icon: Icons.calendar_month_outlined,
+            ),
+          ],
         ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 22),
       actions: [
-        OutlinedButton(
+        ElevatedButton(
           onPressed: () => Navigator.pop(context),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _navy,
-            side: const BorderSide(color: _border),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _primary,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(11),
             ),
           ),
           child: const Text(
-            'Batal',
+            'Tutup',
             style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-        ElevatedButton.icon(
-          onPressed: _save,
-          icon: const Icon(Icons.check_rounded, size: 18),
-          label: const Text('Simpan'),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primary,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(11),
-            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildFieldLabel(String label) {
-    return Text(
-      label,
-      style: const TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: _navy,
-      ),
-    );
-  }
-
-  InputDecoration _buildInputDecoration({
-    required String hint,
+  Widget _buildDetail({
+    required String label,
+    required String value,
     required IconData icon,
   }) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9AA8BC)),
-      prefixIcon: Icon(icon, size: 19, color: _muted),
-      filled: true,
-      fillColor: _background,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: _border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: _border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: _primary, width: 1.5),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: Colors.red),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(11),
-        borderSide: const BorderSide(color: Colors.red, width: 1.5),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: _navy,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          decoration: BoxDecoration(
+            color: _background,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: _border),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 19, color: _muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: _navy,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
-  }
-
-  void _save() {
-    if (!_formKey.currentState!.validate()) return;
-
-    final updatedRecord = widget.record.copyWith(
-      alat: _alatController.text.trim(),
-      jumlah: int.parse(_jumlahController.text.trim()),
-      tanggalKembali: _tanggalController.text.trim(),
-    );
-
-    Navigator.pop(context, updatedRecord);
   }
 }

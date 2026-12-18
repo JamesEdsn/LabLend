@@ -7,10 +7,45 @@ datasource db {
   provider = "mysql"
 }
 
+// ==========================================
+// ENUMS
+// ==========================================
+
 enum UserRole {
   STUDENT
   ASLAB
 }
+
+enum PeminjamanStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  BORROWED
+  RETURN_REQUESTED
+  RETURNED
+  CANCELLED
+}
+
+enum MaintenanceStatus {
+  REPORTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum StockMovementType {
+  RESERVATION
+  RESERVATION_RELEASE
+  HANDOVER
+  RETURN_GOOD
+  RETURN_DAMAGED
+  MAINTENANCE_COMPLETED
+  ADJUSTMENT
+}
+
+// ==========================================
+// USER
+// ==========================================
 
 model User {
   id           String   @id @default(cuid())
@@ -18,45 +53,229 @@ model User {
   email        String   @unique
   passwordHash String
   role         UserRole @default(STUDENT)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  peminjaman Peminjaman[]
-
-  @@map("users")
-}
-
-model Alat {
-  id           String   @id @default(cuid())
-  nama         String   @unique
-  kategori     String
-  deskripsi    String?  @db.Text
-  stokTotal    Int      @default(0)
-  stokTersedia Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  peminjaman Peminjaman[]
-
-  @@map("alat")
-}
-
-model Peminjaman {
-  id             String @id @default(cuid())
-  alat           String
-  jumlah         Int
-  tanggalKembali String
-
-  alatId     String?
-  inventaris Alat?   @relation(fields: [alatId], references: [id], onDelete: SetNull)
-
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  isActive     Boolean  @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // Peminjaman sebagai mahasiswa
+  peminjaman Peminjaman[] @relation("PeminjamanPemohon")
+
+  // Aktivitas Admin
+  approvedPeminjaman   Peminjaman[] @relation("PeminjamanApprover")
+  handedOverPeminjaman Peminjaman[] @relation("PeminjamanHandover")
+  returnedPeminjaman   Peminjaman[] @relation("PeminjamanReturn")
+
+  // Maintenance
+  maintenanceReported Maintenance[] @relation("MaintenanceReporter")
+  maintenanceHandled  Maintenance[] @relation("MaintenanceHandler")
+
+  // Riwayat
+  stockMovements StockMovement[]
+  activityLogs   ActivityLog[]
+
+  @@map("users")
+}
+
+// ==========================================
+// INVENTARIS / ALAT
+// ==========================================
+
+model Alat {
+  id        String  @id @default(cuid())
+  nama      String  @unique
+  kategori  String
+  deskripsi String? @db.Text
+
+  stokTotal     Int @default(0)
+  stokTersedia  Int @default(0)
+  stokDipesan   Int @default(0)
+  stokDipinjam  Int @default(0)
+  stokPerawatan Int @default(0)
+  stokMinimal   Int @default(1)
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  detailPeminjaman DetailPeminjaman[]
+  maintenance      Maintenance[]
+  stockMovements   StockMovement[]
+
+  @@map("alat")
+}
+
+// ==========================================
+// PEMINJAMAN
+// ==========================================
+
+model Peminjaman {
+  id String @id @default(cuid())
+
+  userId String?
+  user   User?   @relation("PeminjamanPemohon", fields: [userId], references: [id], onDelete: SetNull)
+
+  tanggalPengajuan DateTime @default(now())
+  tanggalKembali   DateTime @db.Date
+
+  status PeminjamanStatus @default(PENDING)
+
+  // Admin yang menyetujui
+  approvedById String?
+  approvedBy   User?     @relation("PeminjamanApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt   DateTime?
+
+  rejectionReason String? @db.Text
+
+  // Admin yang menyerahkan barang
+  handedOverById String?
+  handedOverBy   User?     @relation("PeminjamanHandover", fields: [handedOverById], references: [id], onDelete: SetNull)
+  handedOverAt   DateTime?
+
+  // Pengembalian
+  returnRequestedAt DateTime?
+
+  returnedById String?
+  returnedBy   User?     @relation("PeminjamanReturn", fields: [returnedById], references: [id], onDelete: SetNull)
+  returnedAt   DateTime?
+
+  catatanPengembalian String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  details        DetailPeminjaman[]
+  maintenance    Maintenance[]
+  stockMovements StockMovement[]
+
   @@index([userId])
-  @@index([alatId])
+  @@index([status])
+  @@index([tanggalKembali])
+  @@index([approvedById])
   @@map("peminjaman")
+}
+
+// ==========================================
+// DETAIL PEMINJAMAN
+// ==========================================
+
+model DetailPeminjaman {
+  id String @id @default(cuid())
+
+  peminjamanId String
+  peminjaman   Peminjaman @relation(fields: [peminjamanId], references: [id], onDelete: Restrict)
+
+  alatId String
+  alat   Alat   @relation(fields: [alatId], references: [id], onDelete: Restrict)
+
+  jumlah             Int
+  jumlahDikembalikan Int @default(0)
+  jumlahRusak        Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([peminjamanId, alatId])
+  @@index([alatId])
+  @@map("detail_peminjaman")
+}
+
+// ==========================================
+// MAINTENANCE
+// ==========================================
+
+model Maintenance {
+  id String @id @default(cuid())
+
+  alatId String
+  alat   Alat   @relation(fields: [alatId], references: [id], onDelete: Restrict)
+
+  peminjamanId String?
+  peminjaman   Peminjaman? @relation(fields: [peminjamanId], references: [id], onDelete: SetNull)
+
+  reportedById String
+  reportedBy   User   @relation("MaintenanceReporter", fields: [reportedById], references: [id], onDelete: Restrict)
+
+  handledById String?
+  handledBy   User?   @relation("MaintenanceHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  jumlah             Int
+  deskripsiKerusakan String            @db.Text
+  status             MaintenanceStatus @default(REPORTED)
+
+  tanggalLaporan DateTime  @default(now())
+  tanggalSelesai DateTime?
+
+  catatanPerbaikan String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stockMovements StockMovement[]
+
+  @@index([alatId])
+  @@index([status])
+  @@index([peminjamanId])
+  @@map("maintenance")
+}
+
+// ==========================================
+// STOCK MOVEMENT / RIWAYAT PERUBAHAN STOK
+// ==========================================
+
+model StockMovement {
+  id String @id @default(cuid())
+
+  alatId String
+  alat   Alat   @relation(fields: [alatId], references: [id], onDelete: Restrict)
+
+  peminjamanId String?
+  peminjaman   Peminjaman? @relation(fields: [peminjamanId], references: [id], onDelete: SetNull)
+
+  maintenanceId String?
+  maintenance   Maintenance? @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  tipe   StockMovementType
+  jumlah Int
+
+  stokTersediaDelta  Int @default(0)
+  stokDipesanDelta   Int @default(0)
+  stokDipinjamDelta  Int @default(0)
+  stokPerawatanDelta Int @default(0)
+
+  keterangan String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([alatId, createdAt])
+  @@index([peminjamanId])
+  @@index([maintenanceId])
+  @@index([userId])
+  @@map("stock_movements")
+}
+
+// ==========================================
+// ACTIVITY LOG
+// ==========================================
+
+model ActivityLog {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  action      String
+  entityType  String
+  entityId    String
+  description String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
 }

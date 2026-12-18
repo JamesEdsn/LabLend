@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/peminjaman_model.dart';
 import '../providers/riwayat_peminjaman_notifier.dart';
-import 'edit_peminjaman_dialog.dart';
 
 const Color _navy = Color(0xFF172B4D);
 const Color _blue = Color(0xFF356AE6);
@@ -37,7 +36,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
                   children: [
                     _buildHeader(context, ref),
                     const SizedBox(height: 26),
-
                     riwayat.when(
                       loading: () => _buildLoading(),
                       error: (error, stackTrace) => _buildError(context, ref),
@@ -53,16 +51,15 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     );
   }
 
-  // HEADER
   Widget _buildHeader(BuildContext context, WidgetRef ref) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
+        const Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Riwayat Peminjaman',
                 style: TextStyle(
                   fontSize: 27,
@@ -71,9 +68,9 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
                   letterSpacing: -0.7,
                 ),
               ),
-              const SizedBox(height: 7),
-              const Text(
-                'Kelola dan pantau seluruh catatan peminjaman alat laboratorium.',
+              SizedBox(height: 7),
+              Text(
+                'Kelola dan pantau catatan peminjaman alat laboratorium.',
                 style: TextStyle(fontSize: 14, color: _muted, height: 1.5),
               ),
             ],
@@ -86,20 +83,11 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
           },
           icon: const Icon(Icons.refresh_rounded, size: 18),
           label: const Text('Refresh'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _navy,
-            side: const BorderSide(color: _border),
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(11),
-            ),
-          ),
         ),
       ],
     );
   }
 
-  // CONTENT
   Widget _buildContent(
     BuildContext context,
     WidgetRef ref,
@@ -114,7 +102,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
       children: [
         _buildSummary(records.length),
         const SizedBox(height: 28),
-
         Row(
           children: [
             const Expanded(
@@ -137,9 +124,7 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
             ),
           ],
         ),
-
         const SizedBox(height: 14),
-
         ...records.map(
           (record) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -150,7 +135,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     );
   }
 
-  // SUMMARY CARD
   Widget _buildSummary(int total) {
     return Container(
       width: double.infinity,
@@ -209,12 +193,15 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     );
   }
 
-  // RECORD CARD
   Widget _buildRecordCard(
     BuildContext context,
     WidgetRef ref,
     Peminjaman record,
   ) {
+    final status = record.status.toUpperCase();
+    final canCancel = status == 'PENDING';
+    final canRequestReturn = status == 'BORROWED';
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -238,9 +225,7 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
               size: 23,
             ),
           ),
-
           const SizedBox(width: 15),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,7 +239,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-
                 Wrap(
                   spacing: 18,
                   runSpacing: 8,
@@ -267,48 +251,71 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
                       Icons.calendar_today_outlined,
                       'Kembali: ${record.tanggalKembali}',
                     ),
+                    _buildDetail(
+                      Icons.info_outline,
+                      'Status: ${record.statusTampilan}',
+                    ),
                   ],
                 ),
               ],
             ),
           ),
-
           const SizedBox(width: 8),
-
           PopupMenuButton<String>(
             tooltip: 'Pilihan',
             icon: const Icon(Icons.more_vert, color: _muted),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
             onSelected: (action) async {
-              if (action == 'edit') {
-                await _editRecord(context, ref, record);
-              } else if (action == 'delete') {
-                await _deleteRecord(context, ref, record);
+              if (action == 'detail') {
+                _showDetail(context, record);
+              } else if (action == 'cancel') {
+                await _cancelRecord(context, ref, record);
+              } else if (action == 'return') {
+                await _requestReturn(context, ref, record);
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'edit',
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'detail',
                 child: Row(
                   children: [
-                    Icon(Icons.edit_outlined, size: 18),
+                    Icon(Icons.visibility_outlined, size: 18),
                     SizedBox(width: 10),
-                    Text('Edit'),
+                    Text('Lihat Detail'),
                   ],
                 ),
               ),
-              PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                    SizedBox(width: 10),
-                    Text('Hapus', style: TextStyle(color: Colors.red)),
-                  ],
+              if (canRequestReturn)
+                const PopupMenuItem(
+                  value: 'return',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.assignment_return_outlined,
+                        size: 18,
+                        color: Colors.green,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Ajukan Pengembalian',
+                        style: TextStyle(color: Colors.green),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              if (canCancel)
+                const PopupMenuItem(
+                  value: 'cancel',
+                  child: Row(
+                    children: [
+                      Icon(Icons.cancel_outlined, size: 18, color: Colors.red),
+                      SizedBox(width: 10),
+                      Text(
+                        'Batalkan Peminjaman',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ],
@@ -327,38 +334,40 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     );
   }
 
-  // EDIT
-  Future<void> _editRecord(
-    BuildContext context,
-    WidgetRef ref,
-    Peminjaman record,
-  ) async {
-    final updated = await showDialog<Peminjaman>(
+  void _showDetail(BuildContext context, Peminjaman record) {
+    showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return EditPeminjamanDialog(record: record);
-      },
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Detail Peminjaman'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Alat: ${record.alat}'),
+            const SizedBox(height: 8),
+            Text('Jumlah: ${record.jumlah} unit'),
+            const SizedBox(height: 8),
+            Text('Tanggal kembali: ${record.tanggalKembali}'),
+            const SizedBox(height: 8),
+            Text('Status: ${record.statusTampilan}'),
+            if (record.isOverdue) ...[
+              const SizedBox(height: 8),
+              Text('Hari terlambat: ${record.hariTerlambat}'),
+              Text('Denda: Rp${record.denda}'),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
     );
-
-    if (updated == null || !context.mounted) return;
-
-    try {
-      await ref
-          .read(riwayatPeminjamanProvider.notifier)
-          .updatePeminjaman(updated);
-
-      if (context.mounted) {
-        _showMessage(context, 'Peminjaman berhasil diperbarui.');
-      }
-    } catch (error) {
-      if (context.mounted) {
-        _showMessage(context, 'Gagal memperbarui data.');
-      }
-    }
   }
 
-  // DELETE
-  Future<void> _deleteRecord(
+  Future<void> _requestReturn(
     BuildContext context,
     WidgetRef ref,
     Peminjaman record,
@@ -366,26 +375,19 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Hapus peminjaman?',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: const Text('Ajukan Pengembalian?'),
         content: Text(
-          'Apakah kamu yakin ingin menghapus catatan ${record.alat}?',
+          'Apakah kamu yakin ingin mengajukan pengembalian '
+          '${record.alat} sebanyak ${record.jumlah} unit?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Batal'),
+            child: const Text('Kembali'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Hapus'),
+            child: const Text('Ya, Ajukan'),
           ),
         ],
       ),
@@ -396,14 +398,64 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     try {
       await ref
           .read(riwayatPeminjamanProvider.notifier)
-          .hapusPeminjaman(record.id);
+          .requestReturn(record.id);
 
       if (context.mounted) {
-        _showMessage(context, 'Peminjaman berhasil dihapus.');
+        _showMessage(
+          context,
+          'Pengembalian berhasil diajukan. '
+          'Silakan tunggu pemeriksaan dari Aslab.',
+        );
       }
     } catch (error) {
       if (context.mounted) {
-        _showMessage(context, 'Gagal menghapus data.');
+        _showMessage(context, 'Gagal mengajukan pengembalian: $error');
+      }
+    }
+  }
+
+  Future<void> _cancelRecord(
+    BuildContext context,
+    WidgetRef ref,
+    Peminjaman record,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan peminjaman?'),
+        content: Text(
+          'Apakah kamu yakin ingin membatalkan peminjaman ${record.alat}?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Kembali'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await ref
+          .read(riwayatPeminjamanProvider.notifier)
+          .cancelPeminjaman(record.id);
+
+      if (context.mounted) {
+        _showMessage(context, 'Peminjaman berhasil dibatalkan.');
+      }
+    } catch (error) {
+      if (context.mounted) {
+        _showMessage(context, 'Gagal membatalkan peminjaman: $error');
       }
     }
   }
@@ -413,7 +465,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // LOADING
   Widget _buildLoading() {
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 100),
@@ -421,7 +472,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
     );
   }
 
-  // ERROR
   Widget _buildError(BuildContext context, WidgetRef ref) {
     return Center(
       child: Container(
@@ -454,8 +504,6 @@ class RiwayatPeminjamanScreen extends ConsumerWidget {
       ),
     );
   }
-
-  // EMPTY
 
   Widget _buildEmpty() {
     return Container(

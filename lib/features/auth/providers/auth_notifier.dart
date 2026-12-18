@@ -4,7 +4,6 @@ import '../../../core/services/app_logger.dart';
 import '../repositories/auth_repository.dart';
 import 'auth_state.dart';
 
-// Repository provider
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final repository = AuthRepository();
 
@@ -13,7 +12,6 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return repository;
 });
 
-// Authentication state provider
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
@@ -28,19 +26,19 @@ class AuthNotifier extends Notifier<AuthState> {
     return const AuthState(status: AuthStatus.loading);
   }
 
-  // MEMULIHKAN SESSION SAAT APLIKASI DIBUKA
+  // Restore session saat aplikasi dibuka kembali.
   Future<void> restoreSession() async {
     AppLogger.info('Session restoration started');
 
     try {
-      final token = await _repository.getToken();
+      final user = await _repository.restoreUser();
 
-      if (token != null && token.isNotEmpty) {
+      if (user != null) {
         AppLogger.info('Session restored successfully');
 
-        state = const AuthState(status: AuthStatus.authenticated);
+        state = AuthState(status: AuthStatus.authenticated, user: user);
       } else {
-        AppLogger.warning('No saved session found');
+        AppLogger.warning('No valid saved session found');
 
         state = const AuthState(status: AuthStatus.unauthenticated);
       }
@@ -58,7 +56,7 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  // LOGIN
+  // Login.
   Future<bool> login({required String email, required String password}) async {
     AppLogger.info('Login process started');
 
@@ -84,7 +82,7 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  // REGISTER
+  // Register.
   Future<bool> register({
     required String nama,
     required String email,
@@ -99,8 +97,6 @@ class AuthNotifier extends Notifier<AuthState> {
 
       AppLogger.info('Registration successful');
 
-      // Register belum menghasilkan token.
-      // Pengguna harus login setelah registrasi.
       state = const AuthState(status: AuthStatus.unauthenticated);
 
       return true;
@@ -120,7 +116,7 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  // LOGOUT
+  // Logout.
   Future<void> logout() async {
     AppLogger.info('Logout process started');
 

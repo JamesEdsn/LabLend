@@ -1,5 +1,6 @@
 import '../models/peminjaman_model.dart';
 import '../services/api_service.dart';
+import '../models/alat_model.dart';
 
 class PeminjamanRepository {
   final bool simulateEmpty;
@@ -17,8 +18,12 @@ class PeminjamanRepository {
     ApiService? api,
   }) : _api = api ?? ApiService();
 
-  // Tetap menyediakan daftar alat untuk dropdown.
-  Future<List<String>> fetchAlat() async {
+  // ==========================================
+  // INVENTARIS
+  // ==========================================
+
+  // GET: mengambil daftar inventaris.
+  Future<List<Alat>> fetchAlat() async {
     await Future.delayed(fetchDelay);
 
     if (simulateError) {
@@ -29,63 +34,141 @@ class PeminjamanRepository {
       return [];
     }
 
-    return [
-      'Laptop',
-      'Proyektor',
-      'Kamera',
-      'ESP32 Development Board',
-      'Raspberry Pi',
-      'Arduino Uno',
-      'Sensor Kit',
-      'Digital Multimeter',
-      'MikroTik Router',
-      'LAN Cable Tester',
-      'IoT Starter Kit',
-    ];
+    return _api.fetchAlat();
   }
 
-  // READ: mengambil riwayat dari API.
+  // CREATE: menambahkan alat inventaris.
+  Future<Alat> createAlat({
+    required String nama,
+    required String kategori,
+    required int stokTotal,
+    required int stokTersedia,
+    String? deskripsi,
+  }) {
+    return _api.createAlat(
+      nama: nama,
+      kategori: kategori,
+      stokTotal: stokTotal,
+      stokTersedia: stokTersedia,
+      deskripsi: deskripsi,
+    );
+  }
+
+  // UPDATE: memperbarui alat inventaris.
+  Future<Alat> updateAlat({
+    required String id,
+    required String nama,
+    required String kategori,
+    required int stokTotal,
+    required int stokTersedia,
+    String? deskripsi,
+  }) {
+    return _api.updateAlat(
+      id: id,
+      nama: nama,
+      kategori: kategori,
+      stokTotal: stokTotal,
+      stokTersedia: stokTersedia,
+      deskripsi: deskripsi,
+    );
+  }
+
+  // DELETE: menghapus alat inventaris.
+  Future<void> deleteAlat(String id) {
+    return _api.deleteAlat(id);
+  }
+
+  // ==========================================
+  // PEMINJAMAN
+  // ==========================================
+
+  // GET: mengambil riwayat peminjaman.
   Future<List<Peminjaman>> fetchPeminjaman() {
     return _api.fetchPeminjaman();
   }
 
-  // CREATE: menyimpan peminjaman melalui API.
+  // POST: membuat pengajuan peminjaman.
   Future<Peminjaman> createPeminjaman({
-    required String alat,
+    required String alatId,
     required int jumlah,
     required String tanggalKembali,
   }) {
     return _api.createPeminjaman(
-      alat: alat,
+      alatId: alatId,
       jumlah: jumlah,
       tanggalKembali: tanggalKembali,
     );
   }
 
-  // UPDATE: memperbarui peminjaman melalui API.
-  Future<void> updatePeminjaman(Peminjaman updatedRecord) {
-    return _api.updatePeminjaman(updatedRecord);
-  }
-
-  // DELETE: menghapus peminjaman melalui API.
-  Future<void> deletePeminjaman(String id) {
-    return _api.deletePeminjaman(id);
-  }
-
+  // Submit peminjaman dengan delay untuk kebutuhan testing.
   Future<void> submitPeminjaman({
-    required String alat,
+    required String alatId,
     required int jumlah,
     required String tanggalKembali,
   }) async {
     await Future.delayed(submitDelay);
 
     await createPeminjaman(
-      alat: alat,
+      alatId: alatId,
       jumlah: jumlah,
       tanggalKembali: tanggalKembali,
     );
   }
 
-  /// Menutup HTTP client ketika repository tidak lagi digunakan.
-  void dispose() => _api.dispose();
+  // Membatalkan peminjaman.
+  Future<Peminjaman> cancelPeminjaman(String id) {
+    return _api.cancelPeminjaman(id);
+  }
+
+  // Menyetujui peminjaman (ASLAB).
+  Future<Peminjaman> approvePeminjaman(String id) {
+    return _api.approvePeminjaman(id);
+  }
+
+  // Menolak peminjaman (ASLAB).
+  Future<Peminjaman> rejectPeminjaman(String id, {required String reason}) {
+    return _api.rejectPeminjaman(id, reason: reason);
+  }
+
+  // Serah terima alat (ASLAB).
+  Future<Peminjaman> handoverPeminjaman(String id) {
+    return _api.handoverPeminjaman(id);
+  }
+
+  // Mengajukan pengembalian alat (STUDENT).
+  Future<Peminjaman> requestReturn(String id) {
+    return _api.requestReturn(id);
+  }
+
+  // Memeriksa pengembalian alat (ASLAB).
+  Future<Peminjaman> inspectReturn({
+    required String id,
+    required List<Map<String, dynamic>> items,
+    String? catatanPengembalian,
+  }) {
+    return _api.inspectReturn(
+      id: id,
+      items: items,
+      catatanPengembalian: catatanPengembalian,
+    );
+  }
+
+  // Kompatibilitas sementara dengan fungsi lama.
+  @Deprecated('Gunakan cancelPeminjaman.')
+  Future<void> deletePeminjaman(String id) async {
+    await cancelPeminjaman(id);
+  }
+
+  @Deprecated('Backend tidak menyediakan edit pengajuan.')
+  Future<void> updatePeminjaman(Peminjaman updatedRecord) {
+    throw UnsupportedError('Pengajuan peminjaman tidak dapat diedit.');
+  }
+
+  // ==========================================
+  // DISPOSE
+  // ==========================================
+
+  void dispose() {
+    _api.dispose();
+  }
 }

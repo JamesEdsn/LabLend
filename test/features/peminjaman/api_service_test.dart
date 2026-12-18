@@ -9,9 +9,15 @@ import 'package:lablend/features/peminjaman/services/api_service.dart';
 void main() {
   final validRecord = <String, dynamic>{
     'id': 'test-1',
-    'alat': 'Laptop',
-    'jumlah': 2,
-    'tanggalKembali': '2026-11-15',
+    'tanggalKembali': '2026-12-25',
+    'status': 'PENDING',
+    'items': [
+      {
+        'alatId': 'alat-1',
+        'jumlah': 2,
+        'alat': {'id': 'alat-1', 'nama': 'Laptop'},
+      },
+    ],
   };
 
   ApiService createTestService(http.Client client) {
@@ -41,8 +47,12 @@ void main() {
     final records = await service.fetchPeminjaman();
 
     expect(records, hasLength(1));
+    expect(records.single.id, 'test-1');
     expect(records.single.alat, 'Laptop');
     expect(records.single.jumlah, 2);
+    expect(records.single.items.single.alatId, 'alat-1');
+    expect(records.single.status, 'PENDING');
+
     service.dispose();
   });
 
@@ -55,6 +65,7 @@ void main() {
     );
 
     expect(await service.fetchPeminjaman(), isEmpty);
+
     service.dispose();
   });
 
@@ -64,6 +75,7 @@ void main() {
     );
 
     await expectLater(service.fetchPeminjaman(), throwsA(isA<Exception>()));
+
     service.dispose();
   });
 
@@ -76,6 +88,7 @@ void main() {
       service.fetchPeminjaman(),
       throwsA(isA<FormatException>()),
     );
+
     service.dispose();
   });
 
@@ -85,9 +98,7 @@ void main() {
         (_) async => http.Response(
           jsonEncode({
             'success': true,
-            'data': [
-              {'alat': 'Laptop'},
-            ],
+            'data': ['invalid-record'],
           }),
           200,
         ),
@@ -98,19 +109,23 @@ void main() {
       service.fetchPeminjaman(),
       throwsA(isA<FormatException>()),
     );
+
     service.dispose();
   });
 
-  test('POST sends the form payload and parses the created record', () async {
+  test('POST sends the correct backend payload', () async {
     final service = createTestService(
       MockClient((request) async {
         expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman');
         expect(request.headers['content-type'], contains('application/json'));
         expect(request.headers['authorization'], 'Bearer test-jwt-token');
+
         expect(jsonDecode(request.body), {
-          'alat': 'Laptop',
-          'jumlah': 2,
-          'tanggalKembali': '2026-11-15',
+          'tanggalKembali': '2026-12-25',
+          'items': [
+            {'alatId': 'alat-1', 'jumlah': 2},
+          ],
         });
 
         return http.Response(
@@ -121,13 +136,36 @@ void main() {
     );
 
     final record = await service.createPeminjaman(
-      alat: 'Laptop',
+      alatId: 'alat-1',
       jumlah: 2,
-      tanggalKembali: '2026-11-15',
+      tanggalKembali: '2026-12-25',
     );
 
     expect(record.id, 'test-1');
-    expect(record.tanggalKembali, '2026-11-15');
+    expect(record.tanggalKembali, '2026-12-25');
+    expect(record.items.single.alatId, 'alat-1');
+
+    service.dispose();
+  });
+
+  test('POST accepts HTTP 200 as a successful response', () async {
+    final service = createTestService(
+      MockClient(
+        (_) async => http.Response(
+          jsonEncode({'success': true, 'data': validRecord}),
+          200,
+        ),
+      ),
+    );
+
+    final record = await service.createPeminjaman(
+      alatId: 'alat-1',
+      jumlah: 2,
+      tanggalKembali: '2026-12-25',
+    );
+
+    expect(record.id, 'test-1');
+
     service.dispose();
   });
 
@@ -143,71 +181,173 @@ void main() {
 
     await expectLater(
       service.createPeminjaman(
-        alat: 'Laptop',
+        alatId: 'alat-1',
         jumlah: 0,
-        tanggalKembali: '2026-11-15',
+        tanggalKembali: '2026-12-25',
       ),
       throwsA(isA<Exception>()),
     );
+
     service.dispose();
   });
 
-  test('PUT sends updated record and accepts a successful response', () async {
+  test('POST cancel sends the correct endpoint', () async {
     final service = createTestService(
       MockClient((request) async {
-        expect(request.method, 'PUT');
-        expect(request.url.path, '/api/peminjaman/test-1');
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/cancel');
         expect(request.headers['authorization'], 'Bearer test-jwt-token');
-        expect(jsonDecode(request.body), {
-          'alat': 'Laptop',
-          'jumlah': 3,
-          'tanggalKembali': '2026-11-15',
-        });
 
-        return http.Response(jsonEncode({'success': true}), 200);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'CANCELLED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final record = await service.cancelPeminjaman('test-1');
+
+    expect(record.status, 'CANCELLED');
+
+    service.dispose();
+  });
+
+  test('POST approve sends the correct endpoint', () async {
+    final service = createTestService(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/approve');
+
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'APPROVED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final record = await service.approvePeminjaman('test-1');
+
+    expect(record.status, 'APPROVED');
+
+    service.dispose();
+  });
+
+  test('POST reject sends the rejection reason', () async {
+    final service = createTestService(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/reject');
+        expect(jsonDecode(request.body), {'reason': 'Stok tidak mencukupi'});
+
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'REJECTED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final record = await service.rejectPeminjaman(
+      'test-1',
+      reason: 'Stok tidak mencukupi',
+    );
+
+    expect(record.status, 'REJECTED');
+
+    service.dispose();
+  });
+
+  test('POST handover sends the correct endpoint', () async {
+    final service = createTestService(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/handover');
+
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'BORROWED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final record = await service.handoverPeminjaman('test-1');
+
+    expect(record.status, 'BORROWED');
+
+    service.dispose();
+  });
+
+  test('POST return request sends the correct endpoint', () async {
+    final service = createTestService(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/return-request');
+
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'RETURN_REQUESTED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final record = await service.requestReturn('test-1');
+
+    expect(record.status, 'RETURN_REQUESTED');
+
+    service.dispose();
+  });
+
+  test('PUT is unsupported because backend has no edit endpoint', () async {
+    final service = createTestService(
+      MockClient((_) async {
+        fail('No HTTP request should be sent for unsupported PUT');
       }),
     );
 
     await expectLater(
-      service.updatePeminjaman(
-        Peminjaman.fromJson({...validRecord, 'jumlah': 3}),
-      ),
-      completes,
-    );
-    service.dispose();
-  });
-
-  test(
-    'DELETE sends the record ID and accepts a successful response',
-    () async {
-      final service = createTestService(
-        MockClient((request) async {
-          expect(request.method, 'DELETE');
-          expect(request.url.path, '/api/peminjaman/test-1');
-          expect(request.headers['authorization'], 'Bearer test-jwt-token');
-
-          return http.Response(jsonEncode({'success': true}), 200);
-        }),
-      );
-
-      await expectLater(service.deletePeminjaman('test-1'), completes);
-      service.dispose();
-    },
-  );
-
-  test('PUT throws when the server returns an HTTP failure', () async {
-    final service = createTestService(
-      MockClient((_) async => http.Response('Not found', 404)),
-    );
-
-    await expectLater(
       service.updatePeminjaman(Peminjaman.fromJson(validRecord)),
-      throwsA(isA<Exception>()),
+      throwsA(isA<UnsupportedError>()),
     );
+
     service.dispose();
   });
 
-  test('DELETE throws when the server returns an HTTP failure', () async {
+  test('DELETE compatibility method sends POST cancel', () async {
+    final service = createTestService(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/peminjaman/test-1/cancel');
+
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'data': {...validRecord, 'status': 'CANCELLED'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    await expectLater(service.deletePeminjaman('test-1'), completes);
+
+    service.dispose();
+  });
+
+  test('DELETE compatibility method throws on HTTP failure', () async {
     final service = createTestService(
       MockClient((_) async => http.Response('Not found', 404)),
     );
@@ -216,6 +356,7 @@ void main() {
       service.deletePeminjaman('missing-id'),
       throwsA(isA<Exception>()),
     );
+
     service.dispose();
   });
 }

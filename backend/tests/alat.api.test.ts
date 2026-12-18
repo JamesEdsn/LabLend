@@ -48,11 +48,17 @@ const validInput: AlatInput = {
 const peminjamanRepository: PeminjamanRepositoryPort = {
   findAll: async () => [],
   findById: async () => null,
+
   create: async () => {
     throw new Error("Tidak digunakan dalam test inventaris");
   },
-  update: async () => null,
-  delete: async () => ({ count: 0 }),
+
+  approve: async () => null,
+  reject: async () => null,
+  handover: async () => null,
+  requestReturn: async () => null,
+  cancel: async () => null,
+  inspectReturn: async () => null,
 };
 
 function makeRepository(initial: AlatRecord[] = []) {

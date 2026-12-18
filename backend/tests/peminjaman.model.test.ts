@@ -9,6 +9,14 @@ const validInput = {
 };
 
 test("validasi menerima data peminjaman yang benar", () => {
+  const validInput = {
+    tanggalKembali: "2026-12-25",
+    items: [
+      { alatId: "alat-laptop", jumlah: 2 },
+      { alatId: "alat-mikroskop", jumlah: 1 },
+    ],
+  };
+
   assert.equal(isValidPeminjaman(validInput), true);
 });
 
