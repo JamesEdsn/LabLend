@@ -79,6 +79,8 @@ class FakeAuthApiService extends AuthApiService {
 // Fake secure storage agar test tidak membutuhkan perangkat asli.
 class FakeSecureStorage extends SecureStorageService {
   String? token;
+  String? userData;
+
   bool deleteCalled = false;
 
   @override
@@ -92,8 +94,30 @@ class FakeSecureStorage extends SecureStorageService {
   }
 
   @override
+  Future<void> saveUserData(String value) async {
+    userData = value;
+  }
+
+  @override
+  Future<String?> getUserData() async {
+    return userData;
+  }
+
+  @override
   Future<void> deleteToken() async {
     token = null;
+    deleteCalled = true;
+  }
+
+  @override
+  Future<void> deleteUserData() async {
+    userData = null;
+  }
+
+  @override
+  Future<void> clearAuthData() async {
+    token = null;
+    userData = null;
     deleteCalled = true;
   }
 }
@@ -158,7 +182,9 @@ void main() {
     expect(fakeApi.loginPassword, 'password123');
 
     expect(fakeStorage.token, 'jwt-test-token');
-
+    expect(fakeStorage.userData, isNotNull);
+    expect(fakeStorage.userData, contains('James'));
+    expect(fakeStorage.userData, contains('mahasiswa'));
     expect(user.id, '1');
     expect(user.nama, 'James');
     expect(user.email, 'james@test.com');
@@ -193,15 +219,16 @@ void main() {
     expect(fakeStorage.token, isNull);
   });
 
-  test('Logout menghapus token yang tersimpan', () async {
+  test('Logout menghapus token dan data user', () async {
     fakeStorage.token = 'jwt-test-token';
+    fakeStorage.userData = '{"nama":"James","role":"mahasiswa"}';
 
     await repository.logout();
 
     expect(fakeStorage.deleteCalled, isTrue);
     expect(fakeStorage.token, isNull);
+    expect(fakeStorage.userData, isNull);
   });
-
   test('getToken mengembalikan token yang tersimpan', () async {
     fakeStorage.token = 'jwt-test-token';
 

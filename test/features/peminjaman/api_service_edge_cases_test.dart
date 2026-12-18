@@ -9,9 +9,15 @@ import 'package:lablend/features/peminjaman/services/api_service.dart';
 void main() {
   final validRecord = <String, dynamic>{
     'id': 'edge-1',
-    'alat': 'ESP32 Development Board',
-    'jumlah': 2,
-    'tanggalKembali': '2026-12-15',
+    'tanggalKembali': '2026-12-25',
+    'status': 'PENDING',
+    'items': [
+      {
+        'alatId': 'alat-1',
+        'jumlah': 2,
+        'alat': {'id': 'alat-1', 'nama': 'ESP32 Development Board'},
+      },
+    ],
   };
 
   ApiService createService(
@@ -91,13 +97,14 @@ void main() {
       );
 
       final result = await service.createPeminjaman(
-        alat: 'ESP32 Development Board',
+        alatId: 'alat-1',
         jumlah: 2,
-        tanggalKembali: '2026-12-15',
+        tanggalKembali: '2026-12-25',
       );
 
       expect(result.id, 'edge-1');
       expect(result.alat, 'ESP32 Development Board');
+      expect(result.jumlah, 2);
 
       service.dispose();
     });
@@ -114,9 +121,9 @@ void main() {
 
       await expectLater(
         service.createPeminjaman(
-          alat: 'Laptop',
+          alatId: 'alat-1',
           jumlah: 1,
-          tanggalKembali: '2026-12-15',
+          tanggalKembali: '2026-12-25',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -134,9 +141,9 @@ void main() {
 
       await expectLater(
         service.createPeminjaman(
-          alat: 'Laptop',
+          alatId: 'alat-1',
           jumlah: 1,
-          tanggalKembali: '2026-12-15',
+          tanggalKembali: '2026-12-25',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -151,11 +158,33 @@ void main() {
 
       await expectLater(
         service.createPeminjaman(
-          alat: 'Laptop',
+          alatId: 'alat-1',
           jumlah: 1,
-          tanggalKembali: '2026-12-15',
+          tanggalKembali: '2026-12-25',
         ),
         throwsA(isA<FormatException>()),
+      );
+
+      service.dispose();
+    });
+
+    test('rejects HTTP failure response', () async {
+      final service = createService(
+        MockClient(
+          (_) async => http.Response(
+            jsonEncode({'success': false, 'message': 'Stok tidak mencukupi'}),
+            400,
+          ),
+        ),
+      );
+
+      await expectLater(
+        service.createPeminjaman(
+          alatId: 'alat-1',
+          jumlah: 10,
+          tanggalKembali: '2026-12-25',
+        ),
+        throwsA(isA<Exception>()),
       );
 
       service.dispose();
@@ -186,9 +215,9 @@ void main() {
 
       await expectLater(
         service.createPeminjaman(
-          alat: 'Laptop',
+          alatId: 'alat-1',
           jumlah: 1,
-          tanggalKembali: '2026-12-15',
+          tanggalKembali: '2026-12-25',
         ),
         throwsA(isA<Exception>()),
       );
@@ -196,17 +225,17 @@ void main() {
       service.dispose();
     });
 
-    test('PUT fails when authentication token is missing', () async {
+    test('PUT fails because the endpoint is unsupported', () async {
       final service = createService(
         MockClient((_) async {
-          fail('Request should not be sent without a token');
+          fail('No HTTP request should be sent for unsupported PUT');
         }),
         tokenProvider: () async => null,
       );
 
       await expectLater(
         service.updatePeminjaman(Peminjaman.fromJson(validRecord)),
-        throwsA(isA<Exception>()),
+        throwsA(isA<UnsupportedError>()),
       );
 
       service.dispose();
@@ -223,6 +252,45 @@ void main() {
       await expectLater(
         service.deletePeminjaman('edge-1'),
         throwsA(isA<Exception>()),
+      );
+
+      service.dispose();
+    });
+  });
+
+  group('Status action edge cases', () {
+    test('cancel fails when the server returns HTTP failure', () async {
+      final service = createService(
+        MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'success': false,
+              'message': 'Cannot cancel this request',
+            }),
+            400,
+          ),
+        ),
+      );
+
+      await expectLater(
+        service.cancelPeminjaman('edge-1'),
+        throwsA(isA<Exception>()),
+      );
+
+      service.dispose();
+    });
+
+    test('reject fails when response data is invalid', () async {
+      final service = createService(
+        MockClient(
+          (_) async =>
+              http.Response(jsonEncode({'success': true, 'data': []}), 200),
+        ),
+      );
+
+      await expectLater(
+        service.rejectPeminjaman('edge-1', reason: 'Stok tidak tersedia'),
+        throwsA(isA<FormatException>()),
       );
 
       service.dispose();

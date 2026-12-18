@@ -42,7 +42,7 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
 
     if (state.status == PeminjamanStatus.loading) {
       content = const Center(child: CircularProgressIndicator(color: _primary));
-    } else if (state.status == PeminjamanStatus.error) {
+    } else if (state.status == PeminjamanStatus.error && state.alat.isEmpty) {
       content = _buildErrorState(state);
     } else if (state.status == PeminjamanStatus.empty) {
       content = _buildEmptyState();
@@ -247,8 +247,11 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
                         _jumlahController.clear();
                       });
                     },
-              validator: (_) =>
-                  selectedAlat == null ? 'Pilih alat terlebih dahulu' : null,
+              validator: (_) {
+                return selectedAlat == null
+                    ? 'Pilih alat terlebih dahulu'
+                    : null;
+              },
             ),
 
             if (selectedAlat != null) ...[
@@ -268,13 +271,18 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
               ).copyWith(labelText: 'Jumlah'),
               validator: (value) {
                 final basicError = validateJumlah(value);
-                if (basicError != null) return basicError;
+
+                if (basicError != null) {
+                  return basicError;
+                }
 
                 final jumlah = int.tryParse(value!.trim());
+
                 if (selectedAlat != null &&
                     jumlah != null &&
                     jumlah > selectedAlat!.stokTersedia) {
-                  return 'Stok hanya tersedia ${selectedAlat!.stokTersedia}';
+                  return 'Stok hanya tersedia '
+                      '${selectedAlat!.stokTersedia}';
                 }
 
                 return null;
@@ -287,7 +295,7 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
               controller: _tanggalController,
               enabled: !state.isSubmitting,
               decoration: _inputDecoration(
-                hint: 'Contoh: 2026-11-15',
+                hint: 'Contoh: 2026-12-25',
                 icon: Icons.calendar_month_outlined,
               ).copyWith(labelText: 'Tanggal Kembali (YYYY-MM-DD)'),
               validator: validateTanggalKembali,
@@ -390,7 +398,8 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
           Expanded(
             child: Text(
               available > 0
-                  ? 'Stok tersedia: $available dari ${alat.stokTotal} unit'
+                  ? 'Stok tersedia: $available dari '
+                        '${alat.stokTotal} unit'
                   : 'Stok alat ini sedang habis',
               style: TextStyle(
                 fontSize: 13,
@@ -566,15 +575,18 @@ class _FormPeminjamanScreenState extends ConsumerState<FormPeminjamanScreen> {
     }
 
     final alat = selectedAlat;
-    if (alat == null) return;
 
-    final notifier = ref.read(peminjamanProvider.notifier);
+    if (alat == null) {
+      return;
+    }
 
-    final success = await notifier.submitPeminjaman(
-      alat: alat.nama,
-      jumlah: int.parse(_jumlahController.text.trim()),
-      tanggalKembali: _tanggalController.text.trim(),
-    );
+    final success = await ref
+        .read(peminjamanProvider.notifier)
+        .submitPeminjaman(
+          alatId: alat.id,
+          jumlah: int.parse(_jumlahController.text.trim()),
+          tanggalKembali: _tanggalController.text.trim(),
+        );
 
     if (!mounted) return;
 

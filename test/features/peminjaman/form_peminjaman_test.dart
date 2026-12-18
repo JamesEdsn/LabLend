@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:lablend/features/auth/providers/auth_notifier.dart';
+import 'package:lablend/features/auth/providers/auth_state.dart';
 import 'package:lablend/features/peminjaman/models/alat_model.dart';
 import 'package:lablend/features/peminjaman/screens/lab_lend_home.dart' as app;
 import 'package:lablend/features/peminjaman/providers/peminjaman_notifier.dart';
@@ -15,9 +17,15 @@ import 'package:lablend/features/peminjaman/services/api_service.dart';
 
 const _validRecord = <String, dynamic>{
   'id': 'test-1',
-  'alat': 'Laptop',
-  'jumlah': 1,
   'tanggalKembali': '2026-11-15',
+  'status': 'PENDING',
+  'items': [
+    {
+      'alatId': 'alat-001',
+      'jumlah': 1,
+      'alat': {'id': 'alat-001', 'nama': 'Laptop'},
+    },
+  ],
 };
 
 const _validAlat = <String, dynamic>{
@@ -82,6 +90,7 @@ PeminjamanRepository createRepository({
                 'message': 'Endpoint tidak ditemukan',
               }),
               404,
+              headers: {'content-type': 'application/json'},
             );
           }),
       tokenProvider: () async => 'test-jwt-token',
@@ -110,7 +119,6 @@ Future<void> enterTextVisible(
 }
 
 /// Repository yang sengaja gagal pada percobaan pertama.
-/// Percobaan kedua akan berhasil mengembalikan data alat.
 class _RetryOnceRepository extends PeminjamanRepository {
   _RetryOnceRepository() : super(fetchDelay: Duration.zero);
 
@@ -120,12 +128,10 @@ class _RetryOnceRepository extends PeminjamanRepository {
   Future<List<Alat>> fetchAlat() async {
     attempts++;
 
-    // Percobaan pertama: simulasikan kegagalan.
     if (attempts == 1) {
       throw Exception('Simulated temporary failure');
     }
 
-    // Percobaan kedua: kembalikan data alat.
     return const [
       Alat(
         id: 'alat-1',
@@ -135,6 +141,13 @@ class _RetryOnceRepository extends PeminjamanRepository {
         stokTersedia: 10,
       ),
     ];
+  }
+}
+
+class _AuthenticatedAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() {
+    return AuthState(status: AuthStatus.authenticated);
   }
 }
 
@@ -155,13 +168,10 @@ void main() {
 
     testWidgets('shows loaded data', (tester) async {
       await tester.pumpWidget(createTestApp(createRepository()));
-
       await tester.pumpAndSettle();
 
       expect(find.text('Form Peminjaman Alat'), findsOneWidget);
-
       expect(find.text('Submit Peminjaman'), findsOneWidget);
-
       expect(find.byType(DropdownButtonFormField<Alat>), findsOneWidget);
     });
 
@@ -169,7 +179,6 @@ void main() {
       await tester.pumpWidget(
         createTestApp(createRepository(simulateEmpty: true)),
       );
-
       await tester.pumpAndSettle();
 
       expect(find.text('Stok Alat Sedang Kosong'), findsOneWidget);
@@ -181,12 +190,9 @@ void main() {
       final repository = _RetryOnceRepository();
 
       await tester.pumpWidget(createTestApp(repository));
-
       await tester.pumpAndSettle();
 
       expect(repository.attempts, 1);
-      // Pesan error dapat berbeda sesuai implementasi notifier.
-      // Yang diuji di sini adalah state gagal dan kemampuan untuk retry.
       expect(find.text('Form Peminjaman Alat'), findsNothing);
       expect(find.text('Coba Lagi'), findsOneWidget);
 
@@ -200,15 +206,12 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(createTestApp(createRepository()));
-
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.text('Submit Peminjaman'));
 
       expect(find.text('Pilih alat terlebih dahulu'), findsOneWidget);
-
       expect(find.text('Jumlah tidak boleh kosong'), findsOneWidget);
-
       expect(find.text('Tanggal kembali tidak boleh kosong'), findsOneWidget);
     });
 
@@ -232,7 +235,6 @@ void main() {
       );
 
       await tester.pumpWidget(createTestApp(repository));
-
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.byType(DropdownButtonFormField<Alat>));
@@ -258,7 +260,6 @@ void main() {
         find.text('Gunakan format YYYY-MM-DD (contoh: 2026-11-15)'),
         findsOneWidget,
       );
-
       expect(apiCalls, 0);
     });
 
@@ -272,7 +273,8 @@ void main() {
           return _successResponse(_alatList);
         }
 
-        if (request.method == 'POST') {
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/peminjaman')) {
           postCalls++;
 
           await Future<void>.delayed(const Duration(seconds: 1));
@@ -280,11 +282,10 @@ void main() {
           return _successResponse(_validRecord, statusCode: 201);
         }
 
-        return _successResponse([_validRecord]);
+        return _successResponse([]);
       });
 
       await tester.pumpWidget(createTestApp(createRepository(client: client)));
-
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.byType(DropdownButtonFormField<Alat>));
@@ -308,7 +309,6 @@ void main() {
 
       await tester.ensureVisible(submitFinder);
       await tester.pumpAndSettle();
-
       await tester.tap(submitFinder);
 
       // Tangkap kondisi loading sebelum request selesai.
@@ -325,7 +325,6 @@ void main() {
 
       // Selesaikan simulasi request API.
       await tester.pump(const Duration(seconds: 1));
-
       await tester.pumpAndSettle();
 
       expect(find.text('Peminjaman berhasil diajukan!'), findsOneWidget);
@@ -361,6 +360,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authProvider.overrideWith(() => _AuthenticatedAuthNotifier()),
             peminjamanRepositoryProvider.overrideWithValue(repository),
           ],
           child: const MaterialApp(home: app.LabLendHome()),
@@ -395,7 +395,6 @@ void main() {
       await tapVisible(tester, find.text('Riwayat'));
 
       expect(find.text('Laptop'), findsOneWidget);
-
       expect(find.textContaining('Jumlah: 1'), findsOneWidget);
     });
 
@@ -418,7 +417,6 @@ void main() {
       });
 
       await tester.pumpWidget(createTestApp(createRepository(client: client)));
-
       await tester.pumpAndSettle();
 
       await tapVisible(tester, find.byType(DropdownButtonFormField<Alat>));

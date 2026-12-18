@@ -8,7 +8,7 @@ import 'package:lablend/features/auth/repositories/auth_repository.dart';
 
 class FakeAuthRepository extends AuthRepository {
   String? storedToken;
-
+  AuthUser? restoredUser;
   Exception? tokenException;
   Exception? loginException;
   Exception? registerException;
@@ -17,6 +17,19 @@ class FakeAuthRepository extends AuthRepository {
   int loginCalls = 0;
   int registerCalls = 0;
   int logoutCalls = 0;
+
+  @override
+  Future<AuthUser?> restoreUser() async {
+    if (tokenException != null) {
+      throw tokenException!;
+    }
+
+    if (storedToken == null || storedToken!.isEmpty) {
+      return null;
+    }
+
+    return restoredUser ?? loginUser;
+  }
 
   AuthUser loginUser = const AuthUser(
     id: 'user-1',
@@ -95,12 +108,16 @@ void main() {
 
   test('restoreSession berhasil jika token tersedia', () async {
     repository.storedToken = 'valid-token';
+    repository.restoredUser = repository.loginUser;
 
     await container.read(authProvider.notifier).restoreSession();
 
     final state = container.read(authProvider);
 
     expect(state.status, AuthStatus.authenticated);
+    expect(state.user, isNotNull);
+    expect(state.user?.id, 'user-1');
+    expect(state.user?.role, 'user');
     expect(state.errorMessage, isNull);
   });
 

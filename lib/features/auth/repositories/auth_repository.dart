@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import '../models/auth_user.dart';
 import '../services/auth_api_service.dart';
-import '../../../../core/services/secure_storage_service.dart';
+import '../../../core/services/secure_storage_service.dart';
 
 class AuthRepository {
   final AuthApiService _apiService;
@@ -35,13 +37,45 @@ class AuthRepository {
     final token = data['token'] as String;
     final userData = data['user'] as Map<String, dynamic>;
 
-    await _secureStorage.saveToken(token);
+    final user = AuthUser.fromJson(userData);
 
-    return AuthUser.fromJson(userData);
+    await _secureStorage.saveToken(token);
+    await _secureStorage.saveUserData(jsonEncode(user.toJson()));
+
+    return user;
+  }
+
+  Future<AuthUser?> restoreUser() async {
+    final token = await _secureStorage.getToken();
+
+    if (token == null || token.isEmpty) {
+      return null;
+    }
+
+    final savedUser = await _secureStorage.getUserData();
+
+    if (savedUser == null || savedUser.isEmpty) {
+      await _secureStorage.clearAuthData();
+      return null;
+    }
+
+    try {
+      final decoded = jsonDecode(savedUser);
+
+      if (decoded is! Map<String, dynamic>) {
+        await _secureStorage.clearAuthData();
+        return null;
+      }
+
+      return AuthUser.fromJson(decoded);
+    } catch (_) {
+      await _secureStorage.clearAuthData();
+      return null;
+    }
   }
 
   Future<void> logout() async {
-    await _secureStorage.deleteToken();
+    await _secureStorage.clearAuthData();
   }
 
   Future<String?> getToken() async {

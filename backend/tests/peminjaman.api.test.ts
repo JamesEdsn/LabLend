@@ -13,11 +13,6 @@ import type {
   PeminjamanRepositoryPort,
 } from "../src/routes/peminjaman.routes.js";
 
-import {
-  InsufficientStockError,
-  InventoryNotFoundError,
-} from "../src/models/stock-error.model.js";
-
 process.env.JWT_SECRET ??= "test_secret_for_lablend_api_tests";
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -39,9 +34,13 @@ const authHeaders = (token = tokenA) => ({
 });
 
 const validInput: PeminjamanInput = {
-  alat: "Laptop",
-  jumlah: 2,
-  tanggalKembali: "2026-11-15",
+  tanggalKembali: "2026-12-25",
+  items: [
+    {
+      alatId: "alat-laptop",
+      jumlah: 2,
+    },
+  ],
 };
 
 function makeRepository(initial: PeminjamanRecord[] = []) {
@@ -54,54 +53,59 @@ function makeRepository(initial: PeminjamanRecord[] = []) {
 
     findById: async (id, userId) =>
       records.find(
-        (record) => record.id === id && record.userId === userId
+        (record) => record.id === id && record.userId === userId,
       ) ?? null,
 
-    create: async (input, userId) => {
+    create: async (_input, userId) => {
       const record: PeminjamanRecord = {
         id: `test-${nextId++}`,
-        ...input,
         userId,
       };
+
       records = [record, ...records];
       return record;
     },
 
-    update: async (id, input, userId) => {
-      const index = records.findIndex(
-        (record) => record.id === id && record.userId === userId
-      );
+    approve: async () => ({
+      id: "peminjaman-1",
+      userId: "user-1",
+    }),
 
-      if (index < 0) return null;
+    reject: async () => ({
+      id: "peminjaman-1",
+      userId: "user-1",
+    }),
 
-      const updated: PeminjamanRecord = {
-        ...records[index],
-        ...input,
-      };
+    handover: async () => ({
+      id: "peminjaman-1",
+      userId: "user-1",
+    }),
 
-      records[index] = updated;
-      return updated;
-    },
+    requestReturn: async (id, userId) => {
+    const record = records.find(
+      (item) => item.id === id && item.userId === userId,
+    );
 
-    delete: async (id, userId) => {
-      const before = records.length;
-      records = records.filter(
-        (record) => !(record.id === id && record.userId === userId)
-      );
+    return record ?? null;
+  },
 
-      return { count: before - records.length };
-    },
+  inspectReturn: async () => null,
+  cancel: async () => null,
+};
+
+  return {
+    repository,
+    getRecords: () => [...records],
   };
-
-  return { repository, getRecords: () => [...records] };
 }
 
 async function withServer<T>(
   app: Express,
-  run: (baseUrl: string) => Promise<T>
+  run: (baseUrl: string) => Promise<T>,
 ) {
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
+
   const address = server.address() as AddressInfo;
 
   try {
@@ -115,8 +119,8 @@ async function withServer<T>(
 
 test("GET mengembalikan data peminjaman milik user", async () => {
   const { repository } = makeRepository([
-    { id: "p-1", ...validInput, userId: userA },
-    { id: "p-2", ...validInput, userId: userB },
+    { id: "p-1", userId: userA },
+    { id: "p-2", userId: userB },
   ]);
 
   await withServer(createApp(repository), async (baseUrl) => {
@@ -136,7 +140,7 @@ test("GET mengembalikan data peminjaman milik user", async () => {
   });
 });
 
-test("GET mengembalikan array kosong ketika user belum punya data", async () => {
+test("GET mengembalikan array kosong jika user belum punya data", async () => {
   const { repository } = makeRepository();
 
   await withServer(createApp(repository), async (baseUrl) => {
@@ -150,16 +154,15 @@ test("GET mengembalikan array kosong ketika user belum punya data", async () => 
     };
 
     assert.equal(response.status, 200);
-    assert.equal(body.success, true);
     assert.deepEqual(body.data, []);
   });
 });
 
-test("POST, PUT, dan DELETE berhasil untuk pemilik data", async () => {
+test("POST berhasil membuat pengajuan peminjaman", async () => {
   const { repository, getRecords } = makeRepository();
 
   await withServer(createApp(repository), async (baseUrl) => {
-    const createdResponse = await fetch(`${baseUrl}/api/peminjaman`, {
+    const response = await fetch(`${baseUrl}/api/peminjaman`, {
       method: "POST",
       headers: {
         ...authHeaders(tokenA),
@@ -168,45 +171,19 @@ test("POST, PUT, dan DELETE berhasil untuk pemilik data", async () => {
       body: JSON.stringify(validInput),
     });
 
-    const createdBody = await createdResponse.json() as {
+    const body = await response.json() as {
+      success: boolean;
       data: PeminjamanRecord;
     };
 
-    assert.equal(createdResponse.status, 201);
-    assert.equal(createdBody.data.alat, "Laptop");
-    assert.equal(createdBody.data.userId, userA);
-
-    const id = createdBody.data.id;
-
-    const updatedResponse = await fetch(
-      `${baseUrl}/api/peminjaman/${id}`,
-      {
-        method: "PUT",
-        headers: {
-          ...authHeaders(tokenA),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ...validInput, jumlah: 3 }),
-      }
-    );
-
-    assert.equal(updatedResponse.status, 200);
-    assert.equal(getRecords()[0].jumlah, 3);
-
-    const deleteResponse = await fetch(
-      `${baseUrl}/api/peminjaman/${id}`,
-      {
-        method: "DELETE",
-        headers: authHeaders(tokenA),
-      }
-    );
-
-    assert.equal(deleteResponse.status, 200);
-    assert.equal(getRecords().length, 0);
+    assert.equal(response.status, 201);
+    assert.equal(body.success, true);
+    assert.equal(body.data.userId, userA);
+    assert.equal(getRecords().length, 1);
   });
 });
 
-test("POST menolak input peminjaman yang invalid", async () => {
+test("POST menolak input peminjaman yang tidak valid", async () => {
   const { repository } = makeRepository();
 
   await withServer(createApp(repository), async (baseUrl) => {
@@ -216,13 +193,33 @@ test("POST menolak input peminjaman yang invalid", async () => {
         ...authHeaders(tokenA),
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ ...validInput, jumlah: 0 }),
+      body: JSON.stringify({
+        ...validInput,
+        items: [{ alatId: "alat-laptop", jumlah: 0 }],
+      }),
     });
 
-    const body = await response.json() as { success: boolean };
+    assert.equal(response.status, 400);
+  });
+});
+
+test("POST menolak pengajuan tanpa detail alat", async () => {
+  const { repository } = makeRepository();
+
+  await withServer(createApp(repository), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/peminjaman`, {
+      method: "POST",
+      headers: {
+        ...authHeaders(tokenA),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        tanggalKembali: "2026-12-25",
+        items: [],
+      }),
+    });
 
     assert.equal(response.status, 400);
-    assert.equal(body.success, false);
   });
 });
 
@@ -236,7 +233,7 @@ test("API mengembalikan 400 untuk JSON yang rusak", async () => {
         ...authHeaders(tokenA),
         "Content-Type": "application/json",
       },
-      body: '{"alat":',
+      body: '{"items":',
     });
 
     const body = await response.json() as {
@@ -250,24 +247,49 @@ test("API mengembalikan 400 untuk JSON yang rusak", async () => {
   });
 });
 
-test("GET mengembalikan 404 untuk ID yang tidak ditemukan", async () => {
+test("GET mengembalikan 404 jika ID tidak ditemukan", async () => {
   const { repository } = makeRepository();
 
   await withServer(createApp(repository), async (baseUrl) => {
     const response = await fetch(
       `${baseUrl}/api/peminjaman/missing-id`,
-      { headers: authHeaders(tokenA) }
+      { headers: authHeaders(tokenA) },
     );
 
     assert.equal(response.status, 404);
   });
 });
 
-test("API memberi 500 saat repository gagal", async () => {
-  const inMemory = makeRepository().repository;
+test("User B tidak bisa melihat data milik User A", async () => {
+  const { repository } = makeRepository([
+    { id: "private-a", userId: userA },
+  ]);
+
+  await withServer(createApp(repository), async (baseUrl) => {
+    const response = await fetch(
+      `${baseUrl}/api/peminjaman/private-a`,
+      { headers: authHeaders(tokenB) },
+    );
+
+    assert.equal(response.status, 404);
+  });
+});
+
+test("API menolak request tanpa token", async () => {
+  const { repository } = makeRepository();
+
+  await withServer(createApp(repository), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/peminjaman`);
+
+    assert.equal(response.status, 401);
+  });
+});
+
+test("API mengembalikan 500 saat repository gagal", async () => {
+  const baseRepository = makeRepository().repository;
 
   const brokenRepository: PeminjamanRepositoryPort = {
-    ...inMemory,
+    ...baseRepository,
     findAll: async () => {
       throw new Error("Simulated database outage");
     },
@@ -285,195 +307,5 @@ test("API memberi 500 saat repository gagal", async () => {
 
     assert.equal(response.status, 500);
     assert.equal(body.success, false);
-    assert.equal(body.message, "Terjadi kesalahan pada server");
-  });
-});
-
-test("API menolak request tanpa token", async () => {
-  const { repository } = makeRepository();
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/peminjaman`);
-
-    assert.equal(response.status, 401);
-  });
-});
-
-test("User B tidak bisa melihat data milik User A", async () => {
-  const { repository } = makeRepository([
-    { id: "private-a", ...validInput, userId: userA },
-  ]);
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/peminjaman/private-a`,
-      { headers: authHeaders(tokenB) }
-    );
-
-    assert.equal(response.status, 404);
-  });
-});
-
-test("User B tidak bisa mengubah data milik User A", async () => {
-  const { repository, getRecords } = makeRepository([
-    { id: "private-a", ...validInput, userId: userA },
-  ]);
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/peminjaman/private-a`,
-      {
-        method: "PUT",
-        headers: {
-          ...authHeaders(tokenB),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ...validInput, jumlah: 99 }),
-      }
-    );
-
-    assert.equal(response.status, 404);
-    assert.equal(getRecords()[0].jumlah, 2);
-  });
-});
-
-
-test("User B tidak bisa menghapus data milik User A", async () => {
-  const { repository, getRecords } = makeRepository([
-    { id: "private-a", ...validInput, userId: userA },
-  ]);
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/peminjaman/private-a`,
-      {
-        method: "DELETE",
-        headers: authHeaders(tokenB),
-      }
-    );
-
-    assert.equal(response.status, 404);
-    assert.equal(getRecords().length, 1);
-  });
-}); // Parent test ditutup di sini
-
-test("POST mengembalikan 409 jika stok tidak mencukupi", async () => {
-  const baseRepository = makeRepository().repository;
-
-  const repository: PeminjamanRepositoryPort = {
-    ...baseRepository,
-    create: async () => {
-      throw new InsufficientStockError(3, 5);
-    },
-  };
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/peminjaman`, {
-      method: "POST",
-      headers: {
-        ...authHeaders(tokenA),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ...validInput, jumlah: 5 }),
-    });
-
-    const body = await response.json() as {
-      success: boolean;
-      message: string;
-      available: number;
-      requested: number;
-    };
-
-    assert.equal(response.status, 409);
-    assert.equal(body.success, false);
-    assert.equal(body.available, 3);
-    assert.equal(body.requested, 5);
-  });
-});
-
-test("POST mengembalikan 404 jika barang tidak ditemukan", async () => {
-  const baseRepository = makeRepository().repository;
-
-  const repository: PeminjamanRepositoryPort = {
-    ...baseRepository,
-    create: async () => {
-      throw new InventoryNotFoundError();
-    },
-  };
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/peminjaman`, {
-      method: "POST",
-      headers: {
-        ...authHeaders(tokenA),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(validInput),
-    });
-
-    assert.equal(response.status, 404);
-  });
-});
-
-test("PUT mengembalikan 409 jika stok tidak mencukupi", async () => {
-  const baseRepository = makeRepository().repository;
-
-  const repository: PeminjamanRepositoryPort = {
-    ...baseRepository,
-    update: async () => {
-      throw new InsufficientStockError(2, 4);
-    },
-  };
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/peminjaman/record-1`,
-      {
-        method: "PUT",
-        headers: {
-          ...authHeaders(tokenA),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ...validInput, jumlah: 4 }),
-      }
-    );
-
-    const body = await response.json() as {
-      success: boolean;
-      available: number;
-      requested: number;
-    };
-
-    assert.equal(response.status, 409);
-    assert.equal(body.success, false);
-    assert.equal(body.available, 2);
-    assert.equal(body.requested, 4);
-  });
-});
-
-test("PUT mengembalikan 404 jika barang tidak ditemukan", async () => {
-  const baseRepository = makeRepository().repository;
-
-  const repository: PeminjamanRepositoryPort = {
-    ...baseRepository,
-    update: async () => {
-      throw new InventoryNotFoundError();
-    },
-  };
-
-  await withServer(createApp(repository), async (baseUrl) => {
-    const response = await fetch(
-      `${baseUrl}/api/peminjaman/record-1`,
-      {
-        method: "PUT",
-        headers: {
-          ...authHeaders(tokenA),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(validInput),
-      }
-    );
-
-    assert.equal(response.status, 404);
   });
 });

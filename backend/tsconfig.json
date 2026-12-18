@@ -15,9 +15,10 @@
     "noEmitOnError": true
   },
   "include": [
-    "src/**/*.ts",
-    "generated/**/*.ts",
-    "tests/**/*.ts"
+   "src/**/*.ts",
+  "generated/**/*.ts",
+  "tests/**/*.ts",
+  "scripts/**/*.ts"
   ],
   "exclude": [
     "node_modules",

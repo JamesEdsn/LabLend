@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/auth_notifier.dart';
 import '../providers/auth_state.dart';
 import 'login_screen.dart';
+
 import '../../peminjaman/screens/lab_lend_home.dart';
+import '../../peminjaman/screens/aslab_home.dart';
 
 class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({super.key});
@@ -32,7 +34,27 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
       case AuthStatus.authenticated:
-        return const LabLendHome();
+        final user = authState.user;
+
+        debugPrint('========== AUTH DEBUG ==========');
+        debugPrint('Email: ${user?.email}');
+        debugPrint('Nama: ${user?.nama}');
+        debugPrint('Role: ${user?.role}');
+        debugPrint('================================');
+        if (user == null) {
+          return const LoginScreen();
+        }
+
+        switch (user.role.toUpperCase()) {
+          case 'STUDENT':
+            return const LabLendHome();
+
+          case 'ASLAB':
+            return const AslabHome();
+
+          default:
+            return const LoginScreen();
+        }
 
       case AuthStatus.unauthenticated:
       case AuthStatus.error:

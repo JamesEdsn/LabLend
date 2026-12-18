@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 
@@ -13,10 +14,15 @@ import {
   type AlatRepositoryPort,
 } from "./routes/alat.routes.js";
 
-/** Membuat aplikasi Express dengan repository yang bisa diganti saat testing. */
+import {
+  createMaintenanceRouter,
+  type MaintenanceRepositoryPort,
+} from "./routes/maintenance.routes.js";
+
 export function createApp(
   repository: PeminjamanRepositoryPort,
   alatRepository?: AlatRepositoryPort,
+  maintenanceRepository?: MaintenanceRepositoryPort,
 ) {
   const app = express();
 
@@ -30,19 +36,21 @@ export function createApp(
     });
   });
 
-  // Authentication
   app.use("/api/auth", authRouter);
 
-  // Peminjaman API
   app.use("/api/peminjaman", createPeminjamanRouter(repository));
 
-  // Inventory API
-  // Dipasang jika repository inventaris tersedia.
   if (alatRepository) {
     app.use("/api/alat", createAlatRouter(alatRepository));
   }
 
-  // JSON rusak adalah kesalahan input dari klien (400), bukan server error (500).
+  if (maintenanceRepository) {
+    app.use(
+      "/api/maintenance",
+      createMaintenanceRouter(maintenanceRepository),
+    );
+  }
+
   app.use(
     (
       error: unknown,

@@ -3,16 +3,21 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:lablend/features/peminjaman/models/peminjaman_model.dart';
 import 'package:lablend/features/peminjaman/repositories/peminjaman_repository.dart';
 import 'package:lablend/features/peminjaman/services/api_service.dart';
 
 void main() {
-  const record = {
+  final record = {
     'id': 'repo-1',
-    'alat': 'ESP32 Development Board',
-    'jumlah': 2,
     'tanggalKembali': '2026-12-15',
+    'status': 'PENDING',
+    'items': [
+      {
+        'alatId': 'alat-1',
+        'jumlah': 2,
+        'alat': {'id': 'alat-1', 'nama': 'ESP32 Development Board'},
+      },
+    ],
   };
 
   PeminjamanRepository createRepository(
@@ -60,9 +65,10 @@ void main() {
 
         final body = jsonDecode(request.body) as Map<String, dynamic>;
 
-        expect(body['alat'], 'ESP32 Development Board');
-        expect(body['jumlah'], 2);
         expect(body['tanggalKembali'], '2026-12-15');
+        expect(body['items'], [
+          {'alatId': 'alat-1', 'jumlah': 2},
+        ]);
 
         return http.Response(
           jsonEncode({'success': true, 'data': record}),
@@ -71,7 +77,7 @@ void main() {
       });
 
       final result = await repository.createPeminjaman(
-        alat: 'ESP32 Development Board',
+        alatId: 'alat-1',
         jumlah: 2,
         tanggalKembali: '2026-12-15',
       );
@@ -92,54 +98,12 @@ void main() {
 
       await expectLater(
         repository.createPeminjaman(
-          alat: 'Laptop',
+          alatId: 'alat-1',
           jumlah: 99,
           tanggalKembali: '2026-12-15',
         ),
         throwsA(isA<Exception>()),
       );
-
-      repository.dispose();
-    });
-  });
-
-  group('PeminjamanRepository UPDATE', () {
-    test('forwards updated record to API service', () async {
-      final repository = createRepository((request) async {
-        expect(request.method, 'PUT');
-        expect(request.url.path, endsWith('/peminjaman/repo-1'));
-
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-
-        expect(body['alat'], 'ESP32 Development Board');
-        expect(body['jumlah'], 3);
-
-        return http.Response(jsonEncode({'success': true}), 200);
-      });
-
-      final updatedRecord = Peminjaman(
-        id: 'repo-1',
-        alat: 'ESP32 Development Board',
-        jumlah: 3,
-        tanggalKembali: '2026-12-20',
-      );
-
-      await expectLater(repository.updatePeminjaman(updatedRecord), completes);
-
-      repository.dispose();
-    });
-  });
-
-  group('PeminjamanRepository DELETE', () {
-    test('forwards record ID to API service', () async {
-      final repository = createRepository((request) async {
-        expect(request.method, 'DELETE');
-        expect(request.url.path, endsWith('/peminjaman/repo-1'));
-
-        return http.Response(jsonEncode({'success': true}), 200);
-      });
-
-      await expectLater(repository.deletePeminjaman('repo-1'), completes);
 
       repository.dispose();
     });

@@ -28,7 +28,7 @@ class FakePeminjamanRepository extends PeminjamanRepository {
   int fetchCalls = 0;
   int submitCalls = 0;
 
-  String? submittedAlat;
+  String? submittedAlatId;
   int? submittedJumlah;
   String? submittedTanggalKembali;
 
@@ -45,13 +45,13 @@ class FakePeminjamanRepository extends PeminjamanRepository {
 
   @override
   Future<void> submitPeminjaman({
-    required String alat,
+    required String alatId,
     required int jumlah,
     required String tanggalKembali,
   }) async {
     submitCalls++;
 
-    submittedAlat = alat;
+    submittedAlatId = alatId;
     submittedJumlah = jumlah;
     submittedTanggalKembali = tanggalKembali;
 
@@ -89,7 +89,6 @@ void main() {
     container.dispose();
   });
 
-  // Menunggu fetchAlat otomatis yang dijalankan saat provider dibuat.
   Future<void> waitForInitialFetch() async {
     container.read(peminjamanProvider);
     await Future<void>.delayed(Duration.zero);
@@ -161,21 +160,16 @@ void main() {
 
     final result = await container
         .read(peminjamanProvider.notifier)
-        .submitPeminjaman(
-          alat: 'ESP32',
-          jumlah: 2,
-          tanggalKembali: '2026-12-15',
-        );
+        .submitPeminjaman(alatId: '1', jumlah: 2, tanggalKembali: '2026-12-15');
 
     final state = container.read(peminjamanProvider);
 
     expect(result, isTrue);
     expect(fakeRepository.submitCalls, 1);
-    expect(fakeRepository.submittedAlat, 'ESP32');
+    expect(fakeRepository.submittedAlatId, '1');
     expect(fakeRepository.submittedJumlah, 2);
     expect(fakeRepository.submittedTanggalKembali, '2026-12-15');
 
-    // Satu fetch awal + satu fetch setelah submit berhasil.
     expect(fakeRepository.fetchCalls, 2);
 
     expect(state.isSubmitting, isFalse);
@@ -191,7 +185,7 @@ void main() {
     final result = await container
         .read(peminjamanProvider.notifier)
         .submitPeminjaman(
-          alat: 'ESP32',
+          alatId: '1',
           jumlah: 100,
           tanggalKembali: '2026-12-15',
         );
@@ -212,7 +206,7 @@ void main() {
     final notifier = container.read(peminjamanProvider.notifier);
 
     final firstRequest = notifier.submitPeminjaman(
-      alat: 'ESP32',
+      alatId: '1',
       jumlah: 1,
       tanggalKembali: '2026-12-15',
     );
@@ -220,7 +214,7 @@ void main() {
     expect(container.read(peminjamanProvider).isSubmitting, isTrue);
 
     final secondResult = await notifier.submitPeminjaman(
-      alat: 'ESP32',
+      alatId: '1',
       jumlah: 1,
       tanggalKembali: '2026-12-15',
     );
@@ -245,7 +239,7 @@ void main() {
     await container
         .read(peminjamanProvider.notifier)
         .submitPeminjaman(
-          alat: 'ESP32',
+          alatId: '1',
           jumlah: 100,
           tanggalKembali: '2026-12-15',
         );
@@ -256,11 +250,7 @@ void main() {
 
     await container
         .read(peminjamanProvider.notifier)
-        .submitPeminjaman(
-          alat: 'ESP32',
-          jumlah: 1,
-          tanggalKembali: '2026-12-15',
-        );
+        .submitPeminjaman(alatId: '1', jumlah: 1, tanggalKembali: '2026-12-15');
 
     final state = container.read(peminjamanProvider);
 

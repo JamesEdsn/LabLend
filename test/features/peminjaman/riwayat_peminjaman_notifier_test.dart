@@ -5,28 +5,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:lablend/features/peminjaman/models/peminjaman_model.dart';
+import 'package:lablend/features/auth/providers/auth_notifier.dart';
+import 'package:lablend/features/auth/providers/auth_state.dart';
 import 'package:lablend/features/peminjaman/providers/peminjaman_notifier.dart';
 import 'package:lablend/features/peminjaman/providers/riwayat_peminjaman_notifier.dart';
 import 'package:lablend/features/peminjaman/repositories/peminjaman_repository.dart';
 import 'package:lablend/features/peminjaman/services/api_service.dart';
 
-const testRecord = <String, dynamic>{
+final testRecord = <String, dynamic>{
   'id': 'test-1',
-  'alat': 'ESP32 Development Board',
-  'jumlah': 2,
   'tanggalKembali': '2026-12-15',
+  'status': 'PENDING',
+  'items': [
+    {
+      'alatId': 'alat-1',
+      'jumlah': 2,
+      'alat': {'id': 'alat-1', 'nama': 'ESP32 Development Board'},
+    },
+  ],
 };
 
-const updatedRecord = Peminjaman(
-  id: 'test-1',
-  alat: 'ESP32 Development Board',
-  jumlah: 3,
-  tanggalKembali: '2026-12-20',
-);
-
 http.Response listResponse(List<Map<String, dynamic>> records) {
-  return http.Response(jsonEncode({'success': true, 'data': records}), 200);
+  return http.Response(
+    jsonEncode({'success': true, 'data': records}),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
+}
+
+class _AuthenticatedAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() {
+    return AuthState(status: AuthStatus.authenticated);
+  }
 }
 
 void main() {
@@ -42,7 +53,10 @@ void main() {
 
     container = ProviderContainer(
       retry: (_, _) => null,
-      overrides: [peminjamanRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        authProvider.overrideWith(() => _AuthenticatedAuthNotifier()),
+        peminjamanRepositoryProvider.overrideWithValue(repository),
+      ],
     );
 
     addTearDown(() {
@@ -58,9 +72,11 @@ void main() {
 
       final records = await container.read(riwayatPeminjamanProvider.future);
 
-      expect(records.length, 1);
+      expect(records, hasLength(1));
+      expect(records.first.id, 'test-1');
       expect(records.first.alat, 'ESP32 Development Board');
       expect(records.first.jumlah, 2);
+      expect(records.first.items.first.alatId, 'alat-1');
     },
   );
 
@@ -74,9 +90,18 @@ void main() {
         return listResponse([testRecord]);
       }
 
-      return listResponse([
-        {...testRecord, 'jumlah': 5},
-      ]);
+      final updatedRecord = {
+        ...testRecord,
+        'items': [
+          {
+            'alatId': 'alat-1',
+            'jumlah': 5,
+            'alat': {'id': 'alat-1', 'nama': 'ESP32 Development Board'},
+          },
+        ],
+      };
+
+      return listResponse([updatedRecord]);
     });
 
     await container.read(riwayatPeminjamanProvider.future);
@@ -109,59 +134,29 @@ void main() {
     expect(container.read(riwayatPeminjamanProvider).hasError, isTrue);
   });
 
-  test('hapusPeminjaman menghapus data lalu mengambil ulang riwayat', () async {
-    var deleteCalled = false;
-    var getCount = 0;
-
-    setup((request) async {
-      if (request.method == 'DELETE') {
-        deleteCalled = true;
-        expect(request.url.path, endsWith('/peminjaman/test-1'));
-        return http.Response('{}', 200);
-      }
-
-      if (request.method == 'GET') {
-        getCount++;
-
-        if (getCount == 1) {
-          return listResponse([testRecord]);
-        }
-
-        return listResponse([]);
-      }
-
-      return http.Response('Not Found', 404);
-    });
-
-    await container.read(riwayatPeminjamanProvider.future);
-
-    await container
-        .read(riwayatPeminjamanProvider.notifier)
-        .hapusPeminjaman('test-1');
-
-    final records = container.read(riwayatPeminjamanProvider).requireValue;
-
-    expect(deleteCalled, isTrue);
-    expect(records, isEmpty);
-  });
-
   test(
-    'updatePeminjaman memperbarui data lalu mengambil ulang riwayat',
+    'cancelPeminjaman mengirim request pembatalan lalu refresh riwayat',
     () async {
-      var updateCalled = false;
+      var cancelCalled = false;
       var getCount = 0;
 
       setup((request) async {
-        if (request.method == 'PUT') {
-          updateCalled = true;
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/peminjaman/test-1/cancel')) {
+          cancelCalled = true;
 
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-
-          expect(body['jumlah'], 3);
-          return http.Response('{}', 200);
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'id': 'test-1', 'status': 'CANCELLED'},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
         }
 
-        if (request.method == 'GET') {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/peminjaman')) {
           getCount++;
 
           if (getCount == 1) {
@@ -169,7 +164,7 @@ void main() {
           }
 
           return listResponse([
-            {...testRecord, 'jumlah': 3, 'tanggalKembali': '2026-12-20'},
+            {...testRecord, 'status': 'CANCELLED'},
           ]);
         }
 
@@ -180,62 +175,49 @@ void main() {
 
       await container
           .read(riwayatPeminjamanProvider.notifier)
-          .updatePeminjaman(updatedRecord);
+          .cancelPeminjaman('test-1');
 
       final records = container.read(riwayatPeminjamanProvider).requireValue;
 
-      expect(updateCalled, isTrue);
-      expect(records.first.jumlah, 3);
-      expect(records.first.tanggalKembali, '2026-12-20');
+      expect(cancelCalled, isTrue);
+      expect(getCount, 2);
+      expect(records, hasLength(1));
+      expect(records.first.status, 'CANCELLED');
     },
   );
 
-  test('hapusPeminjaman tidak mengubah state jika API delete gagal', () async {
-    setup((request) async {
-      if (request.method == 'DELETE') {
-        return http.Response('Server Error', 500);
-      }
+  test(
+    'cancelPeminjaman tidak mengubah state jika pembatalan API gagal',
+    () async {
+      setup((request) async {
+        if (request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'success': false,
+              'message': 'Gagal membatalkan peminjaman',
+            }),
+            500,
+            headers: {'content-type': 'application/json'},
+          );
+        }
 
-      return listResponse([testRecord]);
-    });
+        return listResponse([testRecord]);
+      });
 
-    await container.read(riwayatPeminjamanProvider.future);
+      await container.read(riwayatPeminjamanProvider.future);
 
-    await expectLater(
-      container
-          .read(riwayatPeminjamanProvider.notifier)
-          .hapusPeminjaman('test-1'),
-      throwsException,
-    );
+      await expectLater(
+        container
+            .read(riwayatPeminjamanProvider.notifier)
+            .cancelPeminjaman('test-1'),
+        throwsException,
+      );
 
-    final records = container.read(riwayatPeminjamanProvider).requireValue;
+      final records = container.read(riwayatPeminjamanProvider).requireValue;
 
-    expect(records.length, 1);
-    expect(records.first.id, 'test-1');
-  });
-
-  test('updatePeminjaman tidak mengubah state jika API update gagal', () async {
-    setup((request) async {
-      if (request.method == 'PUT') {
-        return http.Response('Server Error', 500);
-      }
-
-      return listResponse([testRecord]);
-    });
-
-    await container.read(riwayatPeminjamanProvider.future);
-
-    try {
-      await container
-          .read(riwayatPeminjamanProvider.notifier)
-          .updatePeminjaman(updatedRecord);
-    } catch (_) {
-      // Expected API error.
-    }
-
-    final records = container.read(riwayatPeminjamanProvider).requireValue;
-
-    expect(records.length, 1);
-    expect(records.first.jumlah, 2);
-  });
+      expect(records, hasLength(1));
+      expect(records.first.id, 'test-1');
+      expect(records.first.status, 'PENDING');
+    },
+  );
 }

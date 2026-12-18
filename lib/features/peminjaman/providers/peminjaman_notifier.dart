@@ -52,43 +52,105 @@ class PeminjamanNotifier extends Notifier<PeminjamanState> {
   PeminjamanState build() {
     repository = ref.read(peminjamanRepositoryProvider);
 
-    // Memulai pengambilan inventaris setelah build selesai.
     Future.microtask(fetchAlat);
 
     return const PeminjamanState(status: PeminjamanStatus.loading);
   }
 
-  // Mengambil inventaris dari API.
   Future<void> fetchAlat() async {
-    // Jangan mengakses state jika provider sudah di-dispose.
     if (!ref.mounted) return;
 
-    state = const PeminjamanState(status: PeminjamanStatus.loading);
+    state = state.copyWith(status: PeminjamanStatus.loading, clearError: true);
 
     try {
       final data = await repository.fetchAlat();
 
-      // Periksa kembali setelah menunggu respons API.
       if (!ref.mounted) return;
 
       if (data.isEmpty) {
-        state = const PeminjamanState(status: PeminjamanStatus.empty);
+        state = state.copyWith(
+          status: PeminjamanStatus.empty,
+          alat: [],
+          clearError: true,
+        );
       } else {
-        state = PeminjamanState(status: PeminjamanStatus.loaded, alat: data);
+        state = state.copyWith(
+          status: PeminjamanStatus.loaded,
+          alat: data,
+          clearError: true,
+        );
       }
     } catch (e) {
       if (!ref.mounted) return;
 
-      state = PeminjamanState(
+      state = state.copyWith(
         status: PeminjamanStatus.error,
         errorMessage: e.toString().replaceFirst('Exception: ', ''),
       );
     }
   }
 
-  // Mengajukan peminjaman dan meneruskan pesan error backend.
+  // ==========================================
+  // MANAJEMEN INVENTARIS
+  // ==========================================
+
+  // Menambahkan alat inventaris.
+  Future<Alat> createAlat({
+    required String nama,
+    required String kategori,
+    required int stokTotal,
+    required int stokTersedia,
+    String? deskripsi,
+  }) async {
+    final result = await ref
+        .read(peminjamanRepositoryProvider)
+        .createAlat(
+          nama: nama,
+          kategori: kategori,
+          stokTotal: stokTotal,
+          stokTersedia: stokTersedia,
+          deskripsi: deskripsi,
+        );
+
+    await fetchAlat();
+
+    return result;
+  }
+
+  // Mengedit alat inventaris.
+  Future<Alat> updateAlat({
+    required String id,
+    required String nama,
+    required String kategori,
+    required int stokTotal,
+    required int stokTersedia,
+    String? deskripsi,
+  }) async {
+    final result = await ref
+        .read(peminjamanRepositoryProvider)
+        .updateAlat(
+          id: id,
+          nama: nama,
+          kategori: kategori,
+          stokTotal: stokTotal,
+          stokTersedia: stokTersedia,
+          deskripsi: deskripsi,
+        );
+
+    await fetchAlat();
+
+    return result;
+  }
+
+  // Menghapus alat inventaris.
+  Future<void> deleteAlat(String id) async {
+    await ref.read(peminjamanRepositoryProvider).deleteAlat(id);
+
+    await fetchAlat();
+  }
+
   Future<bool> submitPeminjaman({
-    required String alat,
+    required String alatId,
     required int jumlah,
     required String tanggalKembali,
   }) async {
@@ -100,20 +162,19 @@ class PeminjamanNotifier extends Notifier<PeminjamanState> {
 
     try {
       await repository.submitPeminjaman(
-        alat: alat,
+        alatId: alatId,
         jumlah: jumlah,
         tanggalKembali: tanggalKembali,
       );
 
       if (!ref.mounted) return false;
 
-      state = state.copyWith(clearError: true);
-
-      // Refresh stok setelah peminjaman berhasil.
+      // Muat ulang stok dari database.
       await fetchAlat();
 
       if (!ref.mounted) return false;
 
+      // Jika refresh gagal, pengajuan tetap sudah berhasil dibuat.
       return true;
     } catch (e) {
       if (!ref.mounted) return false;
@@ -124,7 +185,6 @@ class PeminjamanNotifier extends Notifier<PeminjamanState> {
 
       return false;
     } finally {
-      // Jangan mengubah state provider yang sudah di-dispose.
       if (ref.mounted) {
         state = state.copyWith(isSubmitting: false);
       }
